@@ -1,0 +1,26 @@
+{
+  "name": "@mocktrade/consumer-ui",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MockTrade Service Consumer: web app where users discover services through the registry (search box, clickable results) and use each service's page.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "@mocktrade/shared-lib": "file:../shared-lib",
+    "@vitejs/plugin-react": "^5.0.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "vite": "^7.1.0"
+  },
+  "license": "UNLICENSED"
+}
