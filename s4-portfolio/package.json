@@ -1,0 +1,21 @@
+{
+  "name": "@mocktrade/s4-portfolio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "S4 Portfolio Service: virtual cash, holdings, atomic trades and portfolio valuation.",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test --test-concurrency=1 \"test/*.test.js\""
+  },
+  "dependencies": {
+    "@mocktrade/shared-lib": "file:../shared-lib",
+    "express": "^5.1.0",
+    "pg": "^8.13.0"
+  },
+  "license": "UNLICENSED"
+}
