@@ -1,0 +1,21 @@
+{
+  "name": "@mocktrade/s2-stock",
+  "version": "1.0.0",
+  "private": true,
+  "description": "S2 Stock Information Service: stock search, company information and prices from Alpha Vantage, with a price cache and seeded fallback data.",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test \"test/*.test.js\"",
+    "refresh-seed": "node scripts/refresh-seed.js"
+  },
+  "dependencies": {
+    "@mocktrade/shared-lib": "file:../shared-lib",
+    "express": "^5.1.0"
+  },
+  "license": "UNLICENSED"
+}
