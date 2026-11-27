@@ -79,10 +79,13 @@ runs outside IBM Cloud, which the final report should say.
 4. Settings for step 3: the same host, each login with its own database, no CA certificate:
 
    ```text
-   DATABASE_URL_S1=postgres://s1_user:<S1 password>@ep-xxxx.us-east-1.aws.neon.tech/mocktrade_accounts?sslmode=require
-   DATABASE_URL_S4=postgres://s4_user:<S4 password>@ep-xxxx.us-east-1.aws.neon.tech/mocktrade_portfolio?sslmode=require
+   DATABASE_URL_S1=postgres://s1_user:<S1 password>@ep-xxxx.us-east-1.aws.neon.tech/mocktrade_accounts?sslmode=verify-full
+   DATABASE_URL_S4=postgres://s4_user:<S4 password>@ep-xxxx.us-east-1.aws.neon.tech/mocktrade_portfolio?sslmode=verify-full
    DATABASE_SSL=require
    ```
+
+   `verify-full` checks Neon's certificate (node-postgres treats `require` the same way but prints a
+   warning). Leave out Neon's `channel_binding=require`; the services do not need it.
 
 Neon's free tier also scales to zero after 5 minutes without queries; the first query after that
 takes a second or so longer.
@@ -160,7 +163,24 @@ Scale-to-zero itself is also a live example of dynamic provisioning: leave the w
 couple of minutes and the registries' pages (`<registry URL>/`) show the services deregistering as
 Code Engine stops them; open the web app and they register again.
 
-## 6. Costs
+## 6. Switching MockTrade off and on
+
+Day to day nothing is needed: every app stops by itself about a minute after the last person
+leaves, and a stopped app costs nothing. For a complete off switch (holidays, after the demo, or so
+that no visitor can start it):
+
+```bash
+deploy/codeengine/manage.sh shutdown   # about 15 s: deletes the eight apps; the web address answers "not found"
+deploy/codeengine/manage.sh startup    # about 1 min: re-creates them from the same image, at the same addresses
+```
+
+`shutdown` keeps the image, the secrets, the project and the database, so after `startup` every
+account, portfolio and trade is still there and no rebuild is needed. Both commands work from any
+teammate's computer that is logged in to the IBM Cloud account (the image in use is recorded in the
+project's `mocktrade-deploy` configmap). If a command says "not logged in", run
+`ibmcloud login --sso -r us-east -g Default` first.
+
+## 7. Costs
 
 Code Engine's monthly free tier: **100,000 vCPU-seconds, 200,000 GB-seconds and 100,000 HTTP
 requests**. Beyond it: $0.00003431 per vCPU-second, $0.00000356 per GB-second and $0.538 per million
@@ -192,6 +212,7 @@ secrets, and the stored images), then delete the Neon project.
 
 | Symptom | Likely cause and fix |
 |---|---|
+| The web address answers "Not Found" | MockTrade was switched off with `manage.sh shutdown`: run `manage.sh startup`. |
 | "Starting MockTrade's services…" for more than a minute | `manage.sh wake` shows which component did not answer; `manage.sh logs <app>` shows why. |
 | A service never appears in Discover | "Missing required environment variable" in its log means a secret is missing (rerun `deploy.sh`); "Registration … failed: HTTP 401" means the service key differs between apps. |
 | "The database is not reachable right now" | Wrong `DATABASE_URL_*`, password or TLS setting in `cloud.env`; fix it and rerun `deploy.sh --no-build s1-account s4-portfolio`. The service keeps retrying meanwhile. |

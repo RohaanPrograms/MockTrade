@@ -110,6 +110,9 @@ deploy/codeengine/deploy.sh
 ```
 
 Step-by-step guide, database options and costs: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+Switch it off completely with `deploy/codeengine/manage.sh shutdown` and back on with
+`deploy/codeengine/manage.sh startup` (same addresses, all data kept). Results of testing the live
+deployment, with screenshots: [docs/CLOUD-TEST-RESULTS.md](docs/CLOUD-TEST-RESULTS.md).
 Demo script for the presentation: [docs/DEMO.md](docs/DEMO.md).
 
 ## Repository layout

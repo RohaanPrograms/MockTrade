@@ -37,7 +37,6 @@ done
 for t in "${TARGETS[@]}"; do
   case " ${ALL_APPS[*]} " in *" $t "*) ;; *) fail "unknown component '$t'. Choose from: ${ALL_APPS[*]}" ;; esac
 done
-selected() { local t; for t in "${TARGETS[@]}"; do [ "$t" = "$1" ] && return 0; done; return 1; }
 
 # Value of KEY in an env file, without surrounding quotes ("" if absent).
 env_value() {
@@ -100,23 +99,75 @@ upsert_secret mocktrade-s4 "DATABASE_URL=$DB_S4" ${db_tls[@]+"${db_tls[@]}"}
 upsert_secret mocktrade-s2 "ALPHA_VANTAGE_API_KEY=$AV_KEY"
 
 # ----- image: built once by Code Engine from this folder, run by all eight apps ------------------
+# The image lives in a Container Registry namespace in the registry region next to the Code Engine
+# region, pushed and pulled with a service ID that may use only that namespace. (Left to choose by
+# itself, Code Engine may pick a registry on another continent, which slows every start from zero.)
+icr_for_region() { # Code Engine region -> "registry-region private-server"
+  case "$1" in
+    us-south | us-east) echo "us-south private.us.icr.io" ;;
+    ca-tor) echo "ca-tor private.ca.icr.io" ;;
+    br-sao) echo "br-sao private.br.icr.io" ;;
+    eu-gb) echo "uk-south private.uk.icr.io" ;;
+    eu-de) echo "eu-central private.de.icr.io" ;;
+    eu-es) echo "eu-es private.es.icr.io" ;;
+    jp-tok) echo "ap-north private.jp.icr.io" ;;
+    jp-osa) echo "jp-osa private.jp2.icr.io" ;;
+    au-syd) echo "ap-south private.au.icr.io" ;;
+  esac
+}
+
+create_build() {
+  local target region group icr server ns secret key attempt flags=()
+  target="$(ibmcloud target --output json)"
+  region="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).region?.name ?? "")' "$target")"
+  group="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).resource_group?.name ?? "")' "$target")"
+  read -r icr server <<<"$(icr_for_region "$region")"
+  if [ -n "${icr:-}" ]; then
+    ibmcloud cr region-set "$icr" >/dev/null
+    ns="$(ibmcloud cr namespace-list 2>/dev/null | grep -E '^mocktrade-' | head -n 1 || true)"
+    if [ -z "$ns" ]; then
+      ns="mocktrade-$(openssl rand -hex 3)"
+      ibmcloud cr namespace-add ${group:+-g "$group"} "$ns" >/dev/null
+    fi
+    secret="icr-$ns"
+    echo "  image registry: $server/$ns"
+    if ! ibmcloud ce registry get --name "$secret" >/dev/null 2>&1; then
+      ibmcloud iam service-id mocktrade-images >/dev/null 2>&1 ||
+        ibmcloud iam service-id-create mocktrade-images --description "Code Engine pushes and pulls MockTrade images" >/dev/null
+      ibmcloud iam service-policy-create mocktrade-images --roles Reader,Writer --service-name container-registry \
+        --region "$icr" --resource-type namespace --resource "$ns" >/dev/null
+      key="$(mktemp)"
+      chmod 600 "$key"
+      ibmcloud iam service-api-key-create "mocktrade-images-$ns" mocktrade-images --file "$key" >/dev/null
+      ibmcloud ce registry create --name "$secret" --server "$server" --username iamapikey --password-from-json-file "$key" >/dev/null
+      rm -f "$key"
+    fi
+    flags=(--image "$server/$ns/mocktrade" --registry-secret "$secret")
+  fi
+  # .ceignore keeps .env, cloud.env, local data and node_modules out of the uploaded source.
+  # A brand-new project can refuse its first build for a few seconds while permissions propagate.
+  for attempt in 1 2 3 4 5; do
+    if ibmcloud ce build create --name "$BUILD_NAME" --build-type local --strategy dockerfile \
+      --dockerfile deploy/codeengine/Dockerfile --size "${CE_BUILD_SIZE:-medium}" --timeout 1200 ${flags[@]+"${flags[@]}"} >/dev/null; then
+      return 0
+    fi
+    [ "$attempt" = 5 ] || { echo "  the new project is not ready for builds yet; retrying in 15 s"; sleep 15; }
+  done
+  fail "could not create the build configuration $BUILD_NAME."
+}
+
 build_image() {
   local base secret tag run
-  if ! ibmcloud ce build get --name "$BUILD_NAME" >/dev/null 2>&1; then
-    # No --image: Code Engine picks a Container Registry namespace in this account and creates the
-    # registry secret itself. .ceignore keeps .env, cloud.env, local data and node_modules out.
-    ibmcloud ce build create --name "$BUILD_NAME" --build-type local --strategy dockerfile \
-      --dockerfile deploy/codeengine/Dockerfile --size "${CE_BUILD_SIZE:-medium}" --timeout 1200 >/dev/null
-  fi
+  ibmcloud ce build get --name "$BUILD_NAME" >/dev/null 2>&1 || create_build
   ibmcloud ce build get --name "$BUILD_NAME" --output json > "$STATE_DIR/build.json"
   read -r base secret <<<"$(node "$JSON_TOOL" build-output "$STATE_DIR/build.json")"
   [ -n "${base:-}" ] || fail "could not read the image name of build $BUILD_NAME (see $STATE_DIR/build.json)."
   case "${base##*/}" in *:*) base="${base%:*}" ;; esac # drop the tag; every build gets its own
   tag="$(date -u +%Y%m%d-%H%M%S)"
   run="$BUILD_NAME-$tag"
-  say "Building the image (Code Engine builds it from this folder: about 3-6 minutes)"
+  say "Building the image (Code Engine builds it from this folder: about 1-3 minutes)"
   ibmcloud ce buildrun submit --build "$BUILD_NAME" --name "$run" --source . --image "$base:$tag" --wait --wait-timeout 1500
-  printf '%s %s\n' "$base:$tag" "${secret:-}" > "$STATE_DIR/image"
+  remember_image "$base:$tag" "${secret:-}"
 }
 
 if [ "$BUILD" = 1 ]; then
@@ -126,51 +177,6 @@ read -r IMAGE SECRET <<<"$(saved_image)"
 [ -n "${IMAGE:-}" ] || fail "no image yet: run deploy/codeengine/deploy.sh without --no-build."
 
 # ----- apps: registries first, then the web app and the services --------------------------------
-deploy_app() { # name: create or update, without waiting
-  local name="$1"
-  flags_for "$name"
-  local image=(--image "$IMAGE")
-  [ -n "${SECRET:-}" ] && image+=(--registry-secret "$SECRET")
-  if app_exists "$name"; then
-    echo "  updating $name"
-    ibmcloud ce app update --name "$name" "${image[@]}" "${RUN_FLAGS[@]}" --no-wait >/dev/null
-  else
-    echo "  creating $name"
-    ibmcloud ce app create --name "$name" "${image[@]}" "${RUN_FLAGS[@]}" ${CREATE_FLAGS[@]+"${CREATE_FLAGS[@]}"} --no-wait >/dev/null
-  fi
-}
-
 say "Apps ($MODE, $CPU vCPU / $MEMORY each) from $IMAGE"
-first_wave=()
-for app in registry-primary registry-backup; do
-  if selected "$app"; then deploy_app "$app"; first_wave+=("$app"); fi
-done
-[ ${#first_wave[@]} -eq 0 ] || wait_until_ready "${first_wave[@]}"
-second_wave=()
-for app in consumer-ui "${SERVICE_APPS[@]}"; do
-  if selected "$app"; then deploy_app "$app"; second_wave+=("$app"); fi
-done
-[ ${#second_wave[@]} -eq 0 ] || wait_until_ready "${second_wave[@]}"
-
-# ----- check ------------------------------------------------------------------------------------
-PRIMARY_URL="$(app_url registry-primary)"
-UI_URL="$(app_url consumer-ui)"
-say "Checking that the services registered"
-# The same request the web app sends when someone opens it: starts any app that already scaled to
-# zero and waits until the services are listed again.
-curl -fsS --max-time 90 "$UI_URL/api/wake" > "$STATE_DIR/wake.json" 2>/dev/null || true
-count="$(curl -fsS --max-time 10 "$PRIMARY_URL/services" 2>/dev/null | grep -o '"name":"[a-z0-9-]*"' | sort -u | wc -l | tr -d ' ' || true)"
-echo "  ${count:-0} of 5 services registered with the primary registry"
-
-say "MockTrade is deployed"
-echo "  Web app:           $UI_URL"
-echo "  Primary registry:  $PRIMARY_URL"
-echo "  Backup registry:   $(app_url registry-backup)"
-echo
-if [ "$MODE" = scale-to-zero ]; then
-  echo "Every app stops about a minute after nobody is using MockTrade (no cost while idle). Opening the"
-  echo "web app starts them again in 10-20 seconds. Before a demo: deploy/codeengine/manage.sh wake"
-else
-  echo "always-on: the apps run (and use the free tier) around the clock. Switch back with:"
-  echo "  deploy/codeengine/manage.sh scale-to-zero"
-fi
+deploy_apps "$IMAGE" "${SECRET:-}" "${TARGETS[@]}"
+report_deployment

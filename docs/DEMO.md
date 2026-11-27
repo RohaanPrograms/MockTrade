@@ -13,7 +13,8 @@ About 12 minutes. Works on the cloud deployment (commands in the right-hand colu
 - Create one demo account with a portfolio and two or three trades, so Analytics has data.
 - Keep a screen recording of a full run in case of a network problem.
 - Have three windows ready: the web app, the primary registry page, the terminal.
-- On the cloud: every app sleeps when nobody uses MockTrade. A minute before you start, open the web
+- On the cloud: if MockTrade was switched off (`manage.sh shutdown`), run `manage.sh startup` first
+  (about a minute). Every app sleeps when nobody uses MockTrade. A minute before you start, open the web
   app (or run `manage.sh wake`) and keep it open; it keeps every app awake while you use it. Warm the
   stock prices after that, since S2's cache starts empty when S2 wakes. For no pauses at all, run
   `manage.sh always-on` before the demo and `manage.sh scale-to-zero` straight after (always-on uses
