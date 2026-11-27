@@ -1,0 +1,20 @@
+{
+  "name": "@mocktrade/s3-trading",
+  "version": "1.0.0",
+  "private": true,
+  "description": "S3 Trading Service: coordinates simulated buy and sell orders (price from S2, atomic update in S4).",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "@mocktrade/shared-lib": "file:../shared-lib",
+    "express": "^5.1.0"
+  },
+  "license": "UNLICENSED"
+}
