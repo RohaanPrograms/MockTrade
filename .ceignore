@@ -1,0 +1,13 @@
+# Files IBM Cloud Code Engine must NOT upload when it builds from local source.
+# Same rules as .dockerignore: no secrets, no local database, no node_modules.
+**/node_modules
+**/dist
+.git
+.env
+.env.*
+.data
+*.log
+.DS_Store
+docs
+**/test
+deploy/codeengine/cloud.env

@@ -1,0 +1,17 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+
+# Local secrets and data (never commit these)
+.env
+.env.*
+!.env.example
+.data/
+
+# Logs and OS files
+*.log
+.DS_Store
+
+# Cloud deployment settings (database passwords)
+deploy/codeengine/cloud.env

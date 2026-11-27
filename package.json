@@ -1,0 +1,20 @@
+{
+  "name": "mocktrade",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MockTrade: a cloud-based stock market trading simulator built as independently deployable microservices with a replicated service registry (CS4471A/CS9549A, Group 17).",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "db:start": "sh scripts/local-postgres.sh start",
+    "db:stop": "sh scripts/local-postgres.sh stop",
+    "dev": "node scripts/dev.js",
+    "test": "node scripts/test-all.js",
+    "test:e2e": "node scripts/e2e-test.js",
+    "build:ui": "npm --prefix consumer-ui run build"
+  },
+  "license": "UNLICENSED"
+}

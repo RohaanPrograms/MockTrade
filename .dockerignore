@@ -1,0 +1,13 @@
+# The Docker build context is the repository root (every image needs shared-lib).
+# Keep secrets, local data and dependencies out of the context.
+**/node_modules
+**/dist
+.git
+.env
+.env.*
+.data
+*.log
+.DS_Store
+docs
+**/test
+deploy/codeengine/cloud.env
