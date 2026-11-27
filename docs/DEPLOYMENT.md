@@ -51,9 +51,8 @@ logins and databases with passwords of your own (letters and digits only, so the
 
 ```bash
 echo '<certificate_base64>' | base64 --decode > ibm-db-ca.pem
-sed -e 's/s1_local_password/<S1 password>/' -e 's/s4_local_password/<S4 password>/' deploy/postgres/init.sql > init-cloud.sql
-PGSSLROOTCERT=ibm-db-ca.pem psql "<admin connection URL>" -f init-cloud.sql
-rm init-cloud.sql
+PGSSLROOTCERT=ibm-db-ca.pem psql "<admin connection URL>" \
+  -v s1_password='<S1 password>' -v s4_password='<S4 password>' -f deploy/postgres/hosted-init.sql
 ```
 
 If `CREATE ROLE` is refused, create the users with the Cloud Databases plugin instead
@@ -68,12 +67,34 @@ DATABASE_URL_S4=postgres://s4_user:<S4 password>@<host>:<port>/mocktrade_portfol
 DATABASE_CA_CERT=<certificate_base64>
 ```
 
-### Option B: a hosted PostgreSQL with a free tier
+### Option B: a hosted PostgreSQL with a free tier (for example Neon)
 
-The project description allows any database infrastructure, so a hosted PostgreSQL (for example
-Neon) also works; it runs outside IBM Cloud, which the final report should say. Create the two
-databases and logins by running `deploy/postgres/init.sql` (with new passwords) in the provider's SQL
-editor, copy the two connection strings, and set `DATABASE_SSL=require` with no CA certificate.
+The project description allows any database infrastructure, so a free hosted PostgreSQL works too.
+It runs outside IBM Cloud, which the final report should say.
+
+1. Create a free account and project at <https://neon.tech>; pick the region closest to your Code
+   Engine region (for `us-south`, an AWS US East region).
+2. Copy the project's connection string (*Connect* in the dashboard). It looks like
+   `postgresql://neondb_owner:<password>@ep-xxxx.us-east-2.aws.neon.tech/neondb?sslmode=require`.
+3. Create the two logins and databases with passwords of your own (letters and digits only):
+
+   ```bash
+   psql "<connection string>" -v s1_password='<S1 password>' -v s4_password='<S4 password>' \
+     -f deploy/postgres/hosted-init.sql
+   ```
+
+   No `psql`? Paste the file into Neon's SQL Editor and replace `:'s1_password'` and
+   `:'s4_password'` with your passwords in single quotes.
+4. Settings for step 3: the same host, each login with its own database, and no CA certificate:
+
+   ```text
+   DATABASE_URL_S1=postgres://s1_user:<S1 password>@ep-xxxx.us-east-2.aws.neon.tech/mocktrade_accounts?sslmode=require
+   DATABASE_URL_S4=postgres://s4_user:<S4 password>@ep-xxxx.us-east-2.aws.neon.tech/mocktrade_portfolio?sslmode=require
+   DATABASE_SSL=require
+   ```
+
+Neon's free tier pauses the database after a few minutes without queries; the first request after
+a pause can take a second or two while it wakes up.
 
 ## 3. Deploy
 
