@@ -1,0 +1,20 @@
+{
+  "name": "@mocktrade/registry",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MockTrade Service Registry: register, heartbeat, deregister, search and look up services. The same code runs as the primary and as the backup registry (REGISTRY_ROLE).",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "@mocktrade/shared-lib": "file:../shared-lib",
+    "express": "^5.1.0"
+  },
+  "license": "UNLICENSED"
+}
