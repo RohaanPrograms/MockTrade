@@ -13,7 +13,7 @@ if (/@localhost:5433\//.test(env.TEST_DATABASE_URL) && process.platform !== 'win
 
 const isWindows = process.platform === 'win32';
 const results = [];
-for (const dir of PACKAGES.filter((p) => p !== 'consumer-ui')) {
+for (const dir of PACKAGES) {
   console.log(`\n=== ${dir} ===`);
   const run = spawnSync(isWindows ? 'npm.cmd' : 'npm', ['test', '--silent'], { cwd: join(ROOT, dir), env, stdio: 'inherit', shell: isWindows });
   results.push({ dir, ok: run.status === 0 });

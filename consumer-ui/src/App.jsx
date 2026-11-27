@@ -1,4 +1,5 @@
 import NavBar from './components/NavBar.jsx';
+import WakeBanner from './components/WakeBanner.jsx';
 import { Link, useRoute } from './router.jsx';
 import DiscoverPage from './pages/DiscoverPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
@@ -34,6 +35,7 @@ export default function App() {
   return (
     <>
       <NavBar />
+      <WakeBanner />
       <main className="main" key={path}>
         {pageFor(path)}
       </main>

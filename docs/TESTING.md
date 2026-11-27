@@ -3,7 +3,7 @@
 Three levels of tests, all automated except the browser walkthrough.
 
 ```bash
-npm test          # 72 unit and component tests across the packages
+npm test          # 77 unit and component tests across the packages
 npm run test:e2e  # 34 end-to-end checks against a running copy of the whole system
 ```
 
@@ -15,13 +15,14 @@ registries, fake S2/S4 servers, a fake Alpha Vantage), so every failure mode can
 
 | Package | Tests | What they check |
 |---|---|---|
-| `shared-lib` | 17 | Token signing and verification (tampering, wrong key, `alg: none`, HS256 key confusion, expiry); registry client failover case A (down, hung), case B ("not found" falls back), URL cache, primary-down memory, heartbeat re-registration, per-instance deregistration, retry with a fresh lookup |
+| `shared-lib` | 18 | Token signing and verification (tampering, wrong key, `alg: none`, HS256 key confusion, expiry); registry client failover case A (down, hung), case B ("not found" falls back), URL cache, primary-down memory, heartbeat re-registration, fast retry of a failed registration, per-instance deregistration, retry with a fresh lookup |
 | `registry` | 10 | Service key on writes; register, look up, search; validation; read-time 30 s expiry; heartbeat re-creates entries after a restart; instance tracking (rolling update, one crashed instance); warm-up flag; SSE change events |
 | `s1-account` | 6 | Salted scrypt hashes; registration rules; login success and the single "incorrect" message; throttling after repeated failures; token-protected routes |
 | `s2-stock` | 14 | Seeded and stale prices; cache use; longer wait for people viewing a stock; last-known fallback; Alpha Vantage limit handling; soft deadline with background refill; unknown-ticker memory; 5-per-minute limit; search; adapter parsing of real response shapes; data-integrity check; HTTP routes |
 | `s3-trading` | 9 | Token required; price from S2 then atomic call to S4 with user ID, request ID and service key; input validation; S2 missing or slow; unknown ticker; S4 rejections; S4 missing ("nothing changed"); S4 slow ("outcome unknown, safe to retry") |
 | `s4-portfolio` | 11 | Against real PostgreSQL in a throw-away schema: starting balance and reset; buy and sell accounting (average cost, realized P/L); insufficient funds or shares change nothing; idempotent retries; request ID reuse refused; 10 simultaneous buys cannot overspend; 5 copies of one request execute once; data survives a restart; user isolation; service key; S2 failure |
 | `s5-analytics` | 5 | Total P/L and return; realized + unrealized = total; per-holding return and weights; all-cash portfolio; token forwarding and dependency failures |
+| `consumer-ui` | 4 | The scale-to-zero wake (`waker.js`): targets from `WAKE_URLS` or Code Engine variables; one ping per component, then waiting until the woken services are registered; coalescing and the one-wake-per-20-s limit; a deleted or unreachable component does not hold up the others |
 
 S4's tests need `TEST_DATABASE_URL` (the root `npm test` passes `DATABASE_URL_S4` from `.env` and starts
 the local cluster); without it they are skipped, not failed.
@@ -53,6 +54,12 @@ disappears from Discover by itself and Analytics shows "temporarily unavailable"
 registry killed (Discover switches to "Answered by the backup registry"), and S2 stopped (holdings
 still listed, values and trading report unavailable stock data). These screens are the "operational
 evidence" the final report asks for; take fresh screenshots from the cloud deployment for the report.
+
+The scale-to-zero behaviour was checked the same way, with all eight components started from the
+Code Engine image layout and one component that takes 4 s to answer (like an app starting from
+zero): the start-up message appears and Discover waits for the wake; after the idle limit the
+event streams close (registry subscribers drop to 0) and keep-alive calls stop; moving the mouse
+wakes everything and reconnects; a deep link to a stock page waits for the wake and shows no error.
 
 ## Who tests what
 

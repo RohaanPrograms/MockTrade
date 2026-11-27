@@ -4,22 +4,57 @@
  */
 import { createRegistryClient } from '@mocktrade/shared-lib/registry-client';
 import { config } from './config.js';
+import { isActive, subscribeToWake, wakeEnabled, whenAwake } from './wake.js';
 
-export const registry = createRegistryClient({
+const client = createRegistryClient({
   primaryUrl: config.registries[0],
   backupUrl: config.registries[1],
   lookupTimeoutMs: config.lookupTimeoutMs,
   logger: console,
 });
 
+// On Code Engine the registries and services may be waking up from zero instances: lookups and
+// searches wait for the wake that is in progress (see wake.js). Without wake mode they run at once.
+export const registry = {
+  ...client,
+  lookup: async (...args) => {
+    await whenAwake();
+    return client.lookup(...args);
+  },
+  search: async (...args) => {
+    await whenAwake();
+    return client.search(...args);
+  },
+};
+
 const EVENT_TYPES = ['service-registered', 'service-deregistered', 'service-expired'];
 
 /**
  * Publish-subscribe: listens to both registries' change events (Server-Sent Events). The browser
- * reconnects by itself if a registry restarts. Returns an unsubscribe function.
+ * reconnects by itself if a registry restarts. In wake mode the streams are closed while the person
+ * is away (an open stream would keep the registries running) and reopened when they come back.
+ * Returns an unsubscribe function.
  */
 export function subscribeToRegistryEvents({ onEvent, onConnection }) {
-  const sources = config.registries.map((url, index) => {
+  let sources = [];
+  const open = () => {
+    if (sources.length === 0) sources = config.registries.map(connect);
+  };
+  const close = () => {
+    if (sources.length === 0) return;
+    sources.forEach((source) => source.close());
+    sources = [];
+    config.registries.forEach((_, index) => onConnection?.(index === 0 ? 'primary' : 'backup', false));
+  };
+  const stopWatching = wakeEnabled ? subscribeToWake(() => (isActive() ? open() : close())) : () => {};
+  if (isActive()) open();
+  return () => {
+    stopWatching();
+    sources.forEach((source) => source.close());
+    sources = [];
+  };
+
+  function connect(url, index) {
     const role = index === 0 ? 'primary' : 'backup';
     const source = new EventSource(`${url}/events`);
     source.addEventListener('hello', () => onConnection?.(role, true));
@@ -37,6 +72,5 @@ export function subscribeToRegistryEvents({ onEvent, onConnection }) {
       });
     }
     return source;
-  });
-  return () => sources.forEach((source) => source.close());
+  }
 }

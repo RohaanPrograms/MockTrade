@@ -100,7 +100,9 @@ stops, crashes, freezes and restarts components to check each requirement. Lates
 
 ## Deploy to IBM Cloud
 
-Each component runs as its own IBM Cloud Code Engine app, built by Code Engine from this repository:
+Each component runs as its own IBM Cloud Code Engine app; Code Engine builds the image from this
+repository. Every app scales to zero when nobody is using MockTrade (so an idle deployment costs
+nothing), and the web app starts them again when someone opens it.
 
 ```bash
 cp deploy/codeengine/cloud.env.example deploy/codeengine/cloud.env   # add the database URLs

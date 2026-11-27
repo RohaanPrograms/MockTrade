@@ -17,7 +17,7 @@ WORKDIR /app
 COPY shared-lib/ shared-lib/
 COPY consumer-ui/package.json consumer-ui/package-lock.json consumer-ui/
 RUN cd consumer-ui && npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
-COPY consumer-ui/server.js consumer-ui/
+COPY consumer-ui/server.js consumer-ui/waker.js consumer-ui/
 COPY --from=build /app/consumer-ui/dist/ consumer-ui/dist/
 WORKDIR /app/consumer-ui
 USER node

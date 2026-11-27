@@ -251,3 +251,28 @@ a.ticker:hover { text-decoration: underline; }
   .hero { padding: 22px 18px; }
   .hero h1 { font-size: 1.5rem; }
 }
+
+/* Scale-to-zero deployment: "starting services" and "paused while away" messages (WakeBanner.jsx). */
+.wake-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: min(1140px, calc(100% - 40px));
+  margin: 16px auto 0;
+  padding: 10px 14px;
+  border: 1px solid var(--info-border);
+  border-radius: var(--radius);
+  background: var(--info-bg);
+  color: var(--info-text);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+.wake-banner-delayed {
+  /* Appears only if waking takes longer than a moment, so warm apps never flash it. */
+  animation: wake-banner-in 0.25s ease-out 0.7s both;
+}
+@keyframes wake-banner-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}

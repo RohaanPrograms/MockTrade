@@ -4,6 +4,7 @@ import { registry, subscribeToRegistryEvents } from '../registry.js';
 import { navigate } from '../router.jsx';
 import { timeAgo } from '../format.js';
 import { useInterval } from '../hooks.js';
+import { useWakeState } from '../wake.js';
 import { Loading, Notice } from '../components/ui.jsx';
 
 /**
@@ -78,6 +79,7 @@ export default function DiscoverPage() {
   // Keeps "heartbeat x s ago" current and catches anything the event stream missed.
   useInterval(() => load(queryRef.current, { quiet: true }), 10_000);
 
+  const { active } = useWakeState();
   const answered = result.answeredBy ?? [];
   const live = connections.primary || connections.backup;
 
@@ -109,7 +111,7 @@ export default function DiscoverPage() {
           {result.status === 'ready' && answered.length > 0 && <AnsweredBy answered={answered} />}
           {result.status === 'ready' && result.warmingUp && <span className="pill pill-warn">Registries just started; the list may still be refilling</span>}
           <span className={`pill ${live ? 'pill-ok' : 'pill-muted'}`} title="The registry publishes service-added and service-removed events; this page subscribes to them.">
-            Live updates {live ? 'on' : 'reconnecting'}
+            Live updates {live ? 'on' : active ? 'reconnecting' : 'paused while you are away'}
           </span>
         </div>
       </section>
@@ -128,7 +130,7 @@ export default function DiscoverPage() {
       {result.status === 'loading' && result.services.length === 0 && <Loading label="Asking the registry…" />}
       {result.status === 'error' && <Notice tone="error" title="Service registry unavailable">{result.error}</Notice>}
 
-      {result.status !== 'error' && (
+      {result.status !== 'error' && !(result.status === 'loading' && result.services.length === 0) && (
         <>
           <div className="results-heading">
             {query ? (

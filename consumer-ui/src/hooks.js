@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isActive } from './wake.js';
 
 /**
  * Loads data with loading/error state. `reload({ quiet: true })` keeps showing the old data while
@@ -32,7 +33,10 @@ export function useResource(loader, deps = []) {
   return { ...state, loading: state.status === 'loading', reload: run };
 }
 
-/** Calls fn every `ms` milliseconds while the component is mounted. */
+/**
+ * Calls fn every `ms` milliseconds while the component is mounted. On the scale-to-zero deployment it
+ * skips ticks while the person is away, so an idle open tab lets every app stop (see wake.js).
+ */
 export function useInterval(fn, ms) {
   const saved = useRef(fn);
   useEffect(() => {
@@ -40,7 +44,9 @@ export function useInterval(fn, ms) {
   }, [fn]);
   useEffect(() => {
     if (!ms) return undefined;
-    const timer = setInterval(() => saved.current(), ms);
+    const timer = setInterval(() => {
+      if (isActive()) saved.current();
+    }, ms);
     return () => clearInterval(timer);
   }, [ms]);
 }

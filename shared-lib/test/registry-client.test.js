@@ -151,6 +151,25 @@ test('registerAndBeat writes to both registries with the service key; shutdown d
   await Promise.all([primary.close(), backup.close()]);
 });
 
+test('a failed registration is retried after retryDelayMs, not after a whole heartbeat interval', async () => {
+  let refuse = true; // the registry is still starting up (or waking from zero instances on Code Engine)
+  const registry = await fakeServer(() => (refuse ? { status: 503, body: {} } : { status: 201, body: {} }));
+  const client = createRegistryClient({ primaryUrl: registry.url, serviceKey: 'k', heartbeatIntervalMs: 60_000, retryDelayMs: 40, logger: silentLogger });
+
+  await client.registerAndBeat({ name: 'stock-service', description: 'Prices', url: 'http://stock.example', page: '/stocks' });
+  assert.equal(registry.calls.length, 1, 'first attempt refused');
+  refuse = false;
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const writes = registry.calls.filter((c) => c.method !== 'DELETE');
+  assert.ok(writes.length >= 2, 'retried well before the 60 s heartbeat interval');
+  const settled = writes.length;
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.equal(registry.calls.length, settled, 'after a success it waits for the normal heartbeat interval again');
+  await client.shutdown();
+  assert.equal(registry.calls.at(-1).method, 'DELETE');
+  await registry.close();
+});
+
 test('callService drops a dead cached URL, looks the service up again and retries once', async () => {
   const live = await fakeServer(() => ({ status: 200, body: { ok: true } }));
   const dead = await deadUrl();

@@ -4,6 +4,8 @@
  *  registerAndBeat(entry)  Register with BOTH registries, then send a heartbeat to both every 10 s.
  *                          A heartbeat carries the whole entry, so a registry that restarted with an
  *                          empty list re-creates the entry within one interval (state resynchronization).
+ *                          A failed write is retried after 2 s instead of 10 s, so a registry that was
+ *                          starting up (or asleep on Code Engine) learns about the service quickly.
  *  shutdown()              Deregister this instance from both registries (planned shutdown: removed at
  *                          once, unless another instance of the same service is still running).
  *  lookup(name)            Primary first; the backup is asked when the primary times out, errors or
@@ -45,6 +47,7 @@ export function createRegistryClient({
   urlCacheTtlMs = 30_000,
   primaryDownMs = 30_000,
   heartbeatIntervalMs = 10_000,
+  retryDelayMs = 2000,
   logger = console,
   now = () => Date.now(),
 } = {}) {
@@ -61,8 +64,9 @@ export function createRegistryClient({
   const instanceId = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
   let primaryDownUntil = 0;
   let lastAnsweredBy = null;
-  let heartbeatTimer = null;
   let ownEntry = null;
+  const beatTimers = new Map(); // registry role -> timer for its next heartbeat
+  const inFlight = new Set(); // registration and heartbeat requests not yet answered
 
   // ----- failover bookkeeping -------------------------------------------------------------
 
@@ -172,38 +176,59 @@ export function createRegistryClient({
     if (!res.ok) throw new Error(`HTTP ${res.status}${res.data?.error?.message ? `: ${res.data.error.message}` : ''}`);
   }
 
+  /** Resolves to true if the write succeeded. Logs only changes (ok -> failing and back), not every beat. */
   function report(reg, action, promise) {
     return promise.then(
       () => {
         if (writeState.get(reg.role) !== 'ok') logger.info(`${action} with ${reg.role} registry succeeded (${reg.url})`);
         writeState.set(reg.role, 'ok');
+        return true;
       },
       (err) => {
         if (writeState.get(reg.role) !== 'failing') {
-          logger.warn(`${action} with ${reg.role} registry failed: ${err.message}. Retrying every ${heartbeatIntervalMs / 1000} s.`);
+          logger.warn(`${action} with ${reg.role} registry failed: ${err.message}. Retrying every ${retryDelay() / 1000} s until it answers.`);
         }
         writeState.set(reg.role, 'failing');
+        return false;
       },
     );
   }
 
+  const retryDelay = () => Math.min(retryDelayMs, heartbeatIntervalMs);
+
+  /** One registration or heartbeat to one registry, then schedules the next: 10 s after a success, 2 s after a failure. */
+  async function writeAndReschedule(reg, action, send) {
+    if (!ownEntry) return;
+    const request = send(reg);
+    inFlight.add(request);
+    const ok = await report(reg, action, request);
+    inFlight.delete(request);
+    if (!ownEntry) return; // shut down meanwhile
+    clearTimeout(beatTimers.get(reg.role));
+    beatTimers.set(
+      reg.role,
+      setTimeout(() => writeAndReschedule(reg, 'Heartbeat', beatWith), ok ? heartbeatIntervalMs : retryDelay()),
+    );
+  }
+
+  function stopBeating() {
+    for (const timer of beatTimers.values()) clearTimeout(timer);
+    beatTimers.clear();
+  }
+
   function registerAndBeat(entry) {
     ownEntry = { ...entry };
-    clearInterval(heartbeatTimer);
-    const first = Promise.all(registries.map((reg) => report(reg, 'Registration', registerWith(reg))));
-    heartbeatTimer = setInterval(() => {
-      if (!ownEntry) return;
-      registries.forEach((reg) => report(reg, 'Heartbeat', beatWith(reg)));
-    }, heartbeatIntervalMs);
-    return first;
+    stopBeating();
+    return Promise.all(registries.map((reg) => writeAndReschedule(reg, 'Registration', registerWith))).then(() => undefined);
   }
 
   async function shutdown() {
-    clearInterval(heartbeatTimer);
-    heartbeatTimer = null;
+    stopBeating();
     if (!ownEntry) return;
     const { name } = ownEntry;
     ownEntry = null;
+    // A heartbeat still on its way would re-create the entry after the deregistration: let it land first.
+    await Promise.allSettled([...inFlight]);
     await Promise.allSettled(registries.map((reg) => write(reg, 'DELETE', `/services/${encodeURIComponent(name)}?instance=${encodeURIComponent(instanceId)}`)));
   }
 

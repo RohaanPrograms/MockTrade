@@ -21,7 +21,7 @@ documentation for the final report.
 | S5 return calculator, client for S4 | [`s5-analytics/src/analytics.js`](../s5-analytics/src/analytics.js), [`portfolioClient.js`](../s5-analytics/src/portfolioClient.js) |
 | Consumer pages: search, stocks, trade, portfolio, analytics, login | [`consumer-ui/src/pages/`](../consumer-ui/src/pages/) |
 | Connectors C1–C5 | C1/C2/C3: HTTP/REST + JSON via `shared-lib/http.js`, every call with a timeout; C4: `pg` with one login per service; C5: HTTPS to Alpha Vantage inside the adapter only |
-| Allocation view (one Code Engine app per component, min 1, registries max 1) | [`deploy/codeengine/`](../deploy/codeengine/) and the `Dockerfile` in each component |
+| Allocation view (one Code Engine app per component, registries max 1) | [`deploy/codeengine/`](../deploy/codeengine/): one image built by Code Engine ([`Dockerfile`](../deploy/codeengine/Dockerfile)), run as eight apps; each component also keeps its own `Dockerfile` for Docker Compose |
 
 ## Refinements and changes since PR2
 
@@ -38,6 +38,9 @@ documentation for the final report.
 | 9 | **Average-cost accounting.** S4 records each sale's realized profit or loss; S5 reports realized + unrealized = total. | Gives S5 the numbers for S5-FR1 without reading prices itself (S5-QR2). |
 | 10 | **Login throttling** (5 failures per username in 5 minutes) and **scrypt** password hashes with a random salt. | PR2 asked for salted hashes (S1-QR1); throttling limits password guessing. |
 | 11 | **System status page** in the consumer and a dashboard page on each registry. | Shows both registries' lists, the browser's failover state and every service's health during the demo. |
+| 12 | **Scale-to-zero on Code Engine instead of one instance always running.** Every app may stop when idle (min-scale 0, max 1). The web app wakes the components when someone opens it (`GET /api/wake` on its own server pings every component's `/health`, then waits until the services have registered), keeps them awake every 45 s while the person is active, and stops all background traffic (polling, event streams) after 10 minutes without input. `CE_MODE=always-on` restores PR2's min-scale 1. | PR2 Section 6 kept one instance of every app running so heartbeats never stop. Eight always-on apps use Code Engine's monthly free tier in about 28 hours; with scale-to-zero an idle deployment costs nothing, which our budget requires. Discovery is unchanged: an app that scales to zero deregisters on SIGTERM like any planned shutdown and registers again when it starts. Trade-offs: the first visit after a quiet period waits 10–20 s, and S2's in-memory cache and quota counter restart more often. |
+| 13 | **One image for all components on Code Engine** ([`deploy/codeengine/Dockerfile`](../deploy/codeengine/Dockerfile)); `COMPONENT` chooses what each app starts. | One build instead of eight (minutes, not half an hour) and one copy in the container registry's 512 MB free quota. Each component is still its own app with its own configuration, secrets, scaling and lifecycle; `deploy.sh s2-stock` updates S2 alone. |
+| 14 | **Registration retried after 2 s** (instead of the next 10 s heartbeat) when a write to a registry fails. | A registry that is starting (or waking from zero) learns about the services within seconds, so the wake finishes quickly and a restarted primary refills sooner. |
 
 PR2 inconsistency to fix in the final report: Figure 3 lists s4-portfolio as built by Terence and
 tested by Kishore, while the combined view (Section 13) and the task spreadsheet assign the build to
@@ -59,3 +62,5 @@ heartbeat, 4 s expiry) so it runs quickly; measured results are in [E2E-TEST-RES
 - One shared service key: any compromised service could call internal routes.
 - Logout discards the token in the browser; a copied token works until it expires (1 hour).
 - S2's quota counter is per instance and restarts with S2; Alpha Vantage's own refusal is the backstop.
+- On the scale-to-zero deployment the first request after a quiet period waits for the apps to start
+  (10–20 s); the web app shows a message meanwhile.

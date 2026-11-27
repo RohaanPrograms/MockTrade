@@ -33,6 +33,7 @@ export function readServiceConfig(env = process.env, { defaultPort = 8080 } = {}
     jwtPublicKey: env.JWT_PUBLIC_KEY || '',
     allowedOrigins: env.ALLOWED_ORIGINS || '*',
     heartbeatIntervalMs: envNumber(env, 'HEARTBEAT_INTERVAL_MS', 10_000),
+    registryRetryMs: envNumber(env, 'REGISTRY_RETRY_MS', 2000),
     lookupTimeoutMs: envNumber(env, 'LOOKUP_TIMEOUT_MS', 2000),
     urlCacheTtlMs: envNumber(env, 'URL_CACHE_TTL_MS', 30_000),
     primaryDownMs: envNumber(env, 'PRIMARY_DOWN_MS', 30_000),
@@ -56,6 +57,7 @@ export function createServiceRegistry(config, logger) {
     urlCacheTtlMs: config.urlCacheTtlMs,
     primaryDownMs: config.primaryDownMs,
     heartbeatIntervalMs: config.heartbeatIntervalMs,
+    retryDelayMs: config.registryRetryMs,
     logger,
   });
 }
