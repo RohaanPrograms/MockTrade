@@ -1,0 +1,21 @@
+{
+  "name": "@mocktrade/s1-account",
+  "version": "1.0.0",
+  "private": true,
+  "description": "S1 User Account Service: registration, login, logout and signed, expiring tokens.",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "@mocktrade/shared-lib": "file:../shared-lib",
+    "express": "^5.1.0",
+    "pg": "^8.13.0"
+  },
+  "license": "UNLICENSED"
+}
